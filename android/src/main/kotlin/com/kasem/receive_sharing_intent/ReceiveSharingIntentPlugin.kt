@@ -113,6 +113,8 @@ class ReceiveSharingIntentPlugin internal constructor(private val executor: Exec
     private fun handleIntent(intent: Intent, initial: Boolean) {
         // A plain launch has nothing to copy: getInitialMedia must not wait for it.
         if (released || intent.action !in SHARE_ACTIONS) return
+        // Recents starts the app again with the old share: it was already handled.
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         val shared = Intent(intent) // the thread of the copy never reads the activity's own intent
         val stamp = initialStamp
         if (initial) pendingInitial++

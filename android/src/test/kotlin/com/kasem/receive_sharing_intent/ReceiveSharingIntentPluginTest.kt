@@ -346,6 +346,42 @@ class ReceiveSharingIntentPluginTest {
         assertEquals("second", JSONArray(held.answers.single() as String).getJSONObject(0).getString("path"))
     }
 
+    // ---- the app reopened from Android's Recents: the old share is not a new one ----
+
+    @Test
+    fun getInitialMedia_whenReopenedFromRecentsWithTheOldSend_answersNullAtOnceAndCopiesNothing() {
+        attachWith(sendImage().addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY))
+
+        val answer = getInitialMedia()
+        assertEquals("answered before any copy could end", listOf<Any?>(null), answer.answers)
+        settle()
+
+        assertEquals(listOf<Any?>(null), answer.answers)
+        assertSharedFilesEmpty()
+        assertTrue(events.isEmpty())
+    }
+
+    @Test
+    fun getInitialMedia_whenReopenedFromRecentsWithTheOldSendMultiple_answersNullAtOnceAndCopiesNothing() {
+        attachWith(Intent(Intent.ACTION_SEND_MULTIPLE).setType("image/*")
+                .putParcelableArrayListExtra(Intent.EXTRA_STREAM, arrayListOf(readable))
+                .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/jpeg"))
+                .addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY))
+
+        val answer = getInitialMedia()
+        assertEquals("answered before any copy could end", listOf<Any?>(null), answer.answers)
+        settle()
+
+        assertEquals(listOf<Any?>(null), answer.answers)
+        assertSharedFilesEmpty()
+        assertTrue(events.isEmpty())
+    }
+
+    private fun assertSharedFilesEmpty() {
+        val copies = File(context.cacheDir, "shared_files").listFiles()?.map { it.name }.orEmpty()
+        assertTrue("copied again: $copies", copies.isEmpty())
+    }
+
     // ---- shares that arrive while another is copied ----
 
     @Test
