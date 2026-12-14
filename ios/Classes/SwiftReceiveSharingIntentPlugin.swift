@@ -116,6 +116,9 @@ public class SwiftReceiveSharingIntentPlugin: NSObject, FlutterPlugin, FlutterSt
         
         let message = userDefaults?.string(forKey: kUserDefaultsMessageKey)
         if let json = userDefaults?.object(forKey: kUserDefaultsKey) as? Data {
+            // Read once: opening the url again must not deliver the same share again.
+            userDefaults?.removeObject(forKey: kUserDefaultsKey)
+            userDefaults?.removeObject(forKey: kUserDefaultsMessageKey)
             let sharedArray = decode(data: json)
             let sharedMediaFiles: [SharedMediaFile] = sharedArray.compactMap {
                 guard let path = $0.type == .text || $0.type == .url ? $0.path

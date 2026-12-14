@@ -2,6 +2,7 @@
 
 * The chat picked in the system share sheet comes with each shared item, as `SharedMediaFile.conversationId` (Android: the shortcut id of the share; iOS: the conversation of the message intent).
 * Android: an old share replayed by Recents is ignored.
+* iOS: a share is delivered once. Opening the `ShareMedia` url again no longer delivers the last share again.
 * Android: shared files are copied, and video thumbnails made, off the main thread. `getInitialMedia` answers once the initial copy is done.
 * Android: video thumbnails are written in `shared_files`, under a name that never replaces a shared file.
 * Android: shared content is copied into its own cache sub-folder, `shared_files`, exposed to Dart as `ReceiveSharingIntent.androidSharedFilesFolder`. Every file reported is a copy directly inside it.
