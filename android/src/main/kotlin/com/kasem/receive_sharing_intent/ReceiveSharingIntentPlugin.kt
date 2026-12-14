@@ -175,6 +175,8 @@ class ReceiveSharingIntentPlugin internal constructor(private val executor: Exec
 
     private fun getMediaUris(intent: Intent?): JSONArray? {
         if (intent == null) return null
+        // The chat picked in the share sheet (direct share) travels with every item of its share.
+        val conversationId = intent.getStringExtra(Intent.EXTRA_SHORTCUT_ID)
 
         return when (intent.action) {
             Intent.ACTION_VIEW -> {
@@ -185,7 +187,7 @@ class ReceiveSharingIntentPlugin internal constructor(private val executor: Exec
             Intent.ACTION_SEND -> {
                 val uri = intent.parcelable<Uri>(Intent.EXTRA_STREAM)
                 val text = intent.getStringExtra(Intent.EXTRA_TEXT)
-                JSONArray(toJsonObjects(uri, text, intent.type))
+                JSONArray(toJsonObjects(uri, text, intent.type).onEach { it.put("conversationId", conversationId) })
             }
 
             Intent.ACTION_SEND_MULTIPLE -> {
@@ -195,7 +197,7 @@ class ReceiveSharingIntentPlugin internal constructor(private val executor: Exec
 
                 uris?.flatMapIndexed { index, uri ->
                     toJsonObjects(uri, null, mimeTypes?.getOrNull(index), taken)
-                }?.let { JSONArray(it) }
+                }?.onEach { it.put("conversationId", conversationId) }?.let { JSONArray(it) }
             }
 
             else -> null

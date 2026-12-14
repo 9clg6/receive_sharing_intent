@@ -436,6 +436,81 @@ class ReceiveSharingIntentPluginTest {
         assertTrue(events.isEmpty())
     }
 
+    // ---- the chat picked in the share sheet travels with its share ----
+
+    @Test
+    fun send_withShortcutId_everyItemOfTheShareCarriesIt() {
+        share(sendImage().putExtra(Intent.EXTRA_TEXT, "caption").putExtra(Intent.EXTRA_SHORTCUT_ID, "!a:srv"))
+        share(Intent(Intent.ACTION_SEND).setType("image/jpeg")
+                .putExtra(Intent.EXTRA_STREAM, unreadable).putExtra(Intent.EXTRA_SHORTCUT_ID, "!b:srv"))
+
+        assertEquals(listOf("image", "text"), events[0].types())
+        assertEquals(listOf("!a:srv", "!a:srv"), events[0].conversationIds())
+        assertEquals(listOf("unreadable"), events[1].types())
+        assertEquals(listOf("!b:srv"), events[1].conversationIds())
+    }
+
+    @Test
+    fun sendMultiple_withShortcutId_fileAndUnreadableCarryIt() {
+        share(Intent(Intent.ACTION_SEND_MULTIPLE).setType("image/*")
+                .putParcelableArrayListExtra(Intent.EXTRA_STREAM, arrayListOf(readable, unreadable))
+                .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/jpeg", "image/jpeg"))
+                .putExtra(Intent.EXTRA_SHORTCUT_ID, "!a:srv"))
+
+        assertEquals(listOf("image", "unreadable"), events.single().types())
+        assertEquals(listOf("!a:srv", "!a:srv"), events.single().conversationIds())
+    }
+
+    @Test
+    fun withoutAChatPicked_conversationIdIsAbsentOrNull() {
+        share(sendImage())
+        share(Intent(Intent.ACTION_SEND).setType("image/jpeg")
+                .putExtra(Intent.EXTRA_STREAM, unreadable).putExtra(Intent.EXTRA_SHORTCUT_ID, null as String?))
+        // The shortcut id is only a share target: a view or a mailto never carries a chat.
+        share(Intent(Intent.ACTION_VIEW).setDataAndType(unreadable, "image/jpeg")
+                .putExtra(Intent.EXTRA_SHORTCUT_ID, "!a:srv"))
+        share(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:a@b.c")).putExtra(Intent.EXTRA_SHORTCUT_ID, "!a:srv"))
+
+        assertEquals(4, events.size)
+        events.forEach { assertEquals(listOf<String?>(null), it.conversationIds()) }
+    }
+
+    @Test
+    fun twoSharesWithCopiesEndingInReverse_eachEventKeepsItsOwnChat() {
+        plugin.onNewIntent(sendText("share A").putExtra(Intent.EXTRA_SHORTCUT_ID, "!a:srv"))
+        plugin.onNewIntent(sendText("share B").putExtra(Intent.EXTRA_SHORTCUT_ID, "!b:srv"))
+
+        executor.runAllNewestFirst()
+        idleMain()
+
+        assertEquals(mapOf("share A" to "!a:srv", "share B" to "!b:srv"), events.chatByPath())
+    }
+
+    @Test
+    fun aLiveShareDuringTheInitialShare_bothKeepTheirOwnChatWhicheverCopyEndsFirst() {
+        attachWith(sendText("initial").putExtra(Intent.EXTRA_SHORTCUT_ID, "!a:srv"))
+        val held = getInitialMedia()
+        plugin.onNewIntent(sendText("live").putExtra(Intent.EXTRA_SHORTCUT_ID, "!b:srv"))
+
+        executor.runAllNewestFirst()
+        idleMain()
+
+        val initial = JSONArray(held.answers.single() as String)
+        assertEquals("initial", initial.getJSONObject(0).getString("path"))
+        assertEquals(listOf("!a:srv"), initial.conversationIds())
+        assertEquals(mapOf("live" to "!b:srv"), events.chatByPath())
+    }
+
+    private fun JSONArray.types() = (0 until length()).map { getJSONObject(it).getString("type") }
+
+    private fun JSONArray.conversationIds() = (0 until length()).map {
+        getJSONObject(it).let { item -> if (item.isNull("conversationId")) null else item.getString("conversationId") }
+    }
+
+    private fun List<JSONArray>.chatByPath() = flatMap { entries ->
+        (0 until entries.length()).map { entries.getJSONObject(it) }
+    }.associate { it.getString("path") to it.optString("conversationId", "") }
+
     // ---- where the copy runs ----
 
     @Test
@@ -584,6 +659,11 @@ private class QueueExecutor : AbstractExecutorService() {
 
     fun runAll() {
         while (queue.isNotEmpty()) queue.removeFirst().run()
+    }
+
+    // The copies end in the opposite order to the one they were started in.
+    fun runAllNewestFirst() {
+        while (queue.isNotEmpty()) queue.removeLast().run()
     }
 
     override fun shutdown() {
